@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code- und SEPA-Manager</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:#f3f4f6;color:#111}
+header{background:#111827;color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:20px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;background:#1f2937;position:sticky;top:0;z-index:5}
+button{border:0;border-radius:6px;padding:9px 13px;background:#2563eb;color:#fff;font-size:14px;cursor:pointer}
+button.sec{background:#6b7280}button.del{background:#b91c1c}
+nav button{background:#374151}nav button.on{background:#2563eb}
+main{max-width:1000px;margin:auto;padding:16px}
+section{display:none}section.on{display:block}
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+label{display:block;font-size:13px;font-weight:600}
+input,select,textarea{width:100%;padding:8px;margin-top:4px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-weight:400}
+input[type=checkbox]{width:auto;margin:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.msg{color:#b91c1c;font-weight:600;min-height:1.2em;margin:8px 0 0}
+.preview{text-align:center;background:#fff;padding:10px}
+.preview svg{width:100%;max-width:420px;height:110px}
+.mono{font-family:Consolas,monospace;letter-spacing:1px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{border-bottom:1px solid #e5e7eb;padding:8px;text-align:left;vertical-align:middle}
+td svg{width:160px;height:36px;display:block}
+td input[type=number]{width:70px}
+#sheetPreview,#certPreview{overflow:auto;background:#9ca3af;padding:10px;border-radius:8px}
+
+.preview svg.qr{height:240px}
+td svg.qr{width:70px;height:70px}
+textarea#value{font-family:Consolas,monospace}
+#sepaPreview{overflow:auto;background:#9ca3af;padding:10px;border-radius:8px}
+
+/* Faltmarken */
+.mark{position:absolute;left:4mm;width:5mm;border-top:.25mm solid #000}
+.mark.hole{width:7mm}
+/* Zahlungsanweisung */
+.slip{position:absolute;left:12mm;top:8mm;width:190mm;height:76mm;border:.35mm solid #000;display:flex;font-size:7pt;line-height:1.15;overflow:hidden}
+.slip .beleg{width:62mm;border-right:.3mm dashed #000;padding:1.5mm 2mm;display:flex;flex-direction:column;overflow:hidden}
+.slip .order{flex:1;padding:1.5mm 3mm;display:flex;flex-direction:column;overflow:hidden}
+.slip h3{margin:0 0 1mm;font-size:9pt;display:flex;justify-content:space-between;align-items:center;gap:2mm;height:7mm;flex:none}
+.slip h3 img{max-height:7mm;max-width:32mm}
+.f{margin-bottom:.8mm}.f small{display:block;font-size:5.5pt;text-transform:uppercase;color:#333}
+.f>div{min-height:3.4mm;font-weight:600;overflow-wrap:anywhere}
+.order .f>div{border-bottom:.2mm solid #555;font-size:8.5pt;min-height:4.2mm}
+.cols{display:flex;gap:3mm}.cols>*{flex:1;min-width:0}
+.giro{flex:none;text-align:center;font-size:5.5pt}.giro svg{display:block;width:29mm;height:29mm;margin:auto}
+.beleg .giro{flex:none;width:28mm}.beleg .giro svg{width:27mm;height:27mm}
+.note{font-size:5.5pt;margin-top:auto}
+
+/* A4-Seiten */
+.page{width:210mm;height:296.8mm;background:#fff;position:relative;overflow:hidden;margin:0 auto 10px;color:#000}
+.lbl{position:absolute;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5mm 2mm;text-align:center;line-height:1.15}
+.lbl.frame{outline:.2mm dashed #888;outline-offset:-.1mm}
+.lbl div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lbl svg{display:block;flex:none}
+.cert{padding:18mm}
+.cert .inner{border:1.2mm double #000;height:100%;padding:14mm;display:flex;flex-direction:column}
+.cert h2{text-align:center;font-size:26pt;letter-spacing:2px;margin:6mm 0 2mm}
+.cert .sub{text-align:center;margin-bottom:10mm}
+.cert .code{text-align:center;margin:3mm 0 6mm}.cert .code svg{display:block;margin:0 auto 2mm}
+.cert table{font-size:11pt}.cert td{border-bottom:.2mm solid #999;padding:1.6mm 1mm;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
+.cert td:first-child{width:45mm;font-weight:700}
+.cert .sign{margin-top:auto;display:flex;gap:14mm}
+.cert .sign div{flex:1;border-top:.3mm solid #000;padding-top:2mm;font-size:9pt}
+.cert .foot{font-size:8pt;text-align:center;margin-top:8mm}
+.cert img{max-height:22mm;max-width:70mm;align-self:center}
+#print{display:none}
+@page{size:A4 portrait;margin:0}
+@media print{
+ body{background:#fff}
+ header,nav,main{display:none!important}
+ #print{display:block}
+ .page{margin:0;break-after:page}
+ .page:last-child{break-after:auto}
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header><h1>Code- &amp; SEPA-Manager</h1><small>Alle Daten bleiben lokal in diesem Browser.</small></header>
+<nav>
+ <button data-tab="create" class="on">Erstellen</button>
+ <button data-tab="sepa">SEPA / GiroCode</button>
+ <button data-tab="archive">Archiv</button>
+ <button data-tab="labels">Etiketten</button>
+ <button data-tab="certs">Zertifikat</button>
+ <button data-tab="backup">Sicherung</button>
+</nav>
+<main>
+
+<section id="create" class="on">
+ <div class="card">
+  <div class="grid">
+   <label>Code-Typ<select id="type">
+    <option value="QR">QR-Code</option>
+    <option value="GIRO">GiroCode (über Tab SEPA)</option>
+    <option value="C128" selected>Code 128 (empfohlen)</option>
+    <option value="C39">Code 39</option>
+    <option value="EAN13">EAN-13</option>
+    <option value="EAN8">EAN-8</option>
+    <option value="ITF14">ITF-14 (Umkartons)</option></select></label>
+   <label>Bezeichnung *<input id="name" maxlength="60" placeholder="z. B. Laptop Büro"></label>
+   <label>Kategorie<input id="cat" maxlength="40" placeholder="z. B. Inventar"></label>
+   <label>Standort / Zuordnung<input id="loc" maxlength="60"></label>
+  </div>
+  <div id="qrHelp" style="margin-top:10px;display:none">
+   <label>QR-Vorlage<select id="qrTpl"><option value="">Freier Text / Link</option><option value="wifi">WLAN</option><option value="vcard">Kontakt (vCard)</option><option value="mail">E-Mail</option><option value="tel">Telefon</option></select></label>
+   <div class="grid" id="qrFields" style="margin-top:8px"></div>
+  </div>
+  <label style="margin-top:10px">Code-Inhalt *<textarea id="value" rows="2" maxlength="1200" placeholder="z. B. INV-2026-0001 oder https://…"></textarea></label>
+  <label style="margin-top:10px">Verwendungszweck *<textarea id="purpose" rows="3" maxlength="500" placeholder="Wofür wird der Barcode verwendet?"></textarea></label>
+  <div class="row">
+   <button id="gen" class="sec">Nummer erzeugen</button>
+   <button id="save">Speichern</button>
+   <button id="reset" class="sec">Neu / leeren</button>
+   <button id="png" class="sec">PNG herunterladen</button>
+  </div>
+  <p class="msg" id="msg"></p>
+ </div>
+ <div class="card preview"><div id="pv"></div><div id="pvText" class="mono"></div></div>
+</section>
+
+<section id="sepa">
+ <div class="card">
+  <div class="grid">
+   <label>Empfänger *<input id="sName" maxlength="70"></label>
+   <label>IBAN Empfänger *<input id="sIban" maxlength="42"></label>
+   <label>BIC (optional im EWR)<input id="sBic" maxlength="11"></label>
+   <label>Betrag in EUR<input id="sAmount" inputmode="decimal" placeholder="z. B. 1.234,50"></label>
+   <label>Auftraggeber (Zahler)<input id="sPayer" maxlength="70"></label>
+   <label>IBAN Auftraggeber<input id="sPayerIban" maxlength="42"></label>
+   <label>Datum<input id="sDate" type="date"></label>
+   <label>GiroCode-Position<select id="sPos"><option value="beleg">im Beleg (links)</option><option value="order">beim Verwendungszweck (rechts)</option></select></label>
+   <label>Faltmarken<select class="fold"><option value="B">DIN 5008 Form B (105 / 210 mm)</option><option value="A">DIN 5008 Form A (87 / 192 mm)</option></select></label>
+  </div>
+  <label style="margin-top:10px">Verwendungszweck (max. 140 Zeichen)<input id="sRef" maxlength="140"></label>
+  <div class="row"><label><input type="checkbox" id="sLogo"> Logo einbauen</label><label>Logo wählen (max. 500 KB)<input class="logoInput" type="file" accept="image/png,image/jpeg"></label></div>
+  <div class="row"><button id="printSepa">Drucken / als PDF</button><button id="saveGiro">GiroCode ins Archiv übernehmen</button><button id="clearSepa" class="sec">Felder leeren</button></div>
+  <p class="msg" id="sepaMsg"></p>
+  <small>Eigener Zahlungsvordruck zum Weitergeben und Scannen. Kein offizieller Bank-Überweisungsträger: Banken nehmen ihn am Schalter in der Regel nicht an. Prüfe vor dem Bezahlen Empfänger, IBAN und Betrag in der Banking-App.</small>
+ </div>
+ <div id="sepaPreview"></div>
+</section>
+
+<section id="archive">
+ <div class="card">
+  <label>Suchen<input id="search" placeholder="Name, Nummer, Zweck, Kategorie"></label>
+  <div class="scroll"><table><thead><tr><th>Barcode</th><th>Bezeichnung / Zweck</th><th>Aktionen</th></tr></thead><tbody id="list"></tbody></table></div>
+ </div>
+</section>
+
+<section id="labels">
+ <div class="card">
+  <div class="grid">
+   <label>Etikettenbogen<select id="preset"></select></label>
+   <label>Erstes freies Etikett (Position)<input id="start" type="number" min="1" value="1"></label>
+   <label>Korrektur rechts (+) / links (−) in mm<input id="offX" type="number" step="0.5" value="0"></label>
+   <label>Korrektur runter (+) / hoch (−) in mm<input id="offY" type="number" step="0.5" value="0"></label>
+  </div>
+  <details style="margin-top:10px"><summary>Maße des Bogens anpassen (mm)</summary>
+   <div class="grid" style="margin-top:8px">
+    <label>Spalten<input class="dim" id="cols" type="number" min="1"></label>
+    <label>Zeilen<input class="dim" id="rows" type="number" min="1"></label>
+    <label>Etikettbreite<input class="dim" id="w" type="number" step="0.1"></label>
+    <label>Etiketthöhe<input class="dim" id="h" type="number" step="0.1"></label>
+    <label>Rand oben<input class="dim" id="top" type="number" step="0.05"></label>
+    <label>Rand links<input class="dim" id="left" type="number" step="0.05"></label>
+    <label>Abstand waagerecht<input class="dim" id="gx" type="number" step="0.1"></label>
+    <label>Abstand senkrecht<input class="dim" id="gy" type="number" step="0.1"></label>
+   </div></details>
+  <div class="row">
+   <label><input type="checkbox" id="showName" checked> Bezeichnung drucken</label>
+   <label><input type="checkbox" id="showPurpose"> Zweck drucken</label>
+   <label><input type="checkbox" id="frame"> Hilfsrahmen (Testdruck)</label>
+  </div>
+ </div>
+ <div class="card"><b>Anzahl Etiketten je Barcode</b>
+  <div class="scroll"><table><tbody id="qtyList"></tbody></table></div>
+  <div class="row"><button id="printLabels">Etiketten drucken / als PDF</button><button id="clearQty" class="sec">Anzahl zurücksetzen</button></div>
+  <p class="msg" id="labelMsg"></p>
+  <small>Im Druckdialog: A4, Skalierung 100 % („Tatsächliche Größe“), Ränder „Keine“, Kopf-/Fußzeilen aus.</small>
+ </div>
+ <div id="sheetPreview"></div>
+</section>
+
+<section id="certs">
+ <div class="card">
+  <div class="grid">
+   <label>Barcode<select id="certSel"></select></label>
+   <label>Aussteller<input id="issuer" maxlength="80" placeholder="Name / Firma"></label>
+   <label>Ort<input id="place" maxlength="60"></label>
+   <label>Logo (optional, max. 500 KB)<input class="logoInput" type="file" accept="image/png,image/jpeg"></label>
+   <label>Faltmarken<select class="fold"><option value="B">DIN 5008 Form B (105 / 210 mm)</option><option value="A">DIN 5008 Form A (87 / 192 mm)</option></select></label>
+  </div>
+  <div class="row"><button id="printCert">Zertifikat drucken / als PDF</button><button id="noLogo" class="sec">Logo entfernen</button></div>
+  <p class="msg" id="certMsg"></p>
+ </div>
+ <div id="certPreview"></div>
+</section>
+
+<section id="backup">
+ <div class="card">
+  <p><b>Wichtig:</b> Wenn du die Browserdaten löschst, ist das Archiv weg. Sichere regelmäßig.</p>
+  <div class="row"><button id="export">Sicherung herunterladen (JSON)</button><button id="csv" class="sec">Liste als CSV</button></div>
+  <label style="margin-top:14px">Sicherung einspielen<input id="import" type="file" accept=".json,application/json"></label>
+  <p class="msg" id="backupMsg"></p>
+ </div>
+</section>
+</main>
+<div id="print"></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- Barcode-Kodierung ---------- */
+const P128=("212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112").split(' ');
+const widths=w=>[...w].map((n,i)=>(i%2?'0':'1').repeat(+n)).join('');
+function code128(t){
+ if(!/^[\x20-\x7e]+$/.test(t))throw 'Code 128: nur Buchstaben, Ziffern und Standardzeichen (keine Umlaute).';
+ let c;
+ if(/^(\d\d){2,}$/.test(t)){c=[105];for(let i=0;i<t.length;i+=2)c.push(+t.substr(i,2));}
+ else c=[104,...[...t].map(x=>x.charCodeAt(0)-32)];
+ c.push(c.reduce((s,v,i)=>s+v*(i||1),0)%103,106);
+ return c.map(v=>widths(P128[v])).join('');
+}
+const C39C="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*";
+const C39P=("000110100 100100001 001100001 101100000 000110001 100110000 001110000 000100101 100100100 001100100 100001001 001001001 101001000 000011001 100011000 001011000 000001101 100001100 001001100 000011100 100000011 001000011 101000010 000010011 100010010 001010010 000000111 100000110 001000110 000010110 110000001 011000001 111000000 010010001 110010000 011010000 010000101 110000100 011000100 010101000 010100010 010001010 000101010 010010100").split(' ');
+function code39(t){
+ if(!/^[0-9A-Z\-. $\/+%]+$/.test(t))throw 'Code 39: nur A–Z (groß), 0–9, - . Leerzeichen $ / + %';
+ return [...('*'+t+'*')].map(ch=>[...C39P[C39C.indexOf(ch)]].map((b,i)=>(i%2?'0':'1').repeat(b==='1'?3:1)).join('')).join('0');
+}
+const EL=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const ER=EL.map(s=>[...s].map(b=>b==='1'?'0':'1').join(''));
+const EG=ER.map(s=>[...s].reverse().join(''));
+const PAR=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+function checkDigit(d){let s=0;[...d].reverse().forEach((n,i)=>s+=n*(i%2?1:3));return (10-s%10)%10;}
+/* ---------- ITF-14 ---------- */
+const ITF=['00110','10001','01001','11000','00101','10100','01100','00011','10010','01010'];
+function itf(t){
+ let o='1010';
+ for(let i=0;i<t.length;i+=2)for(let k=0;k<5;k++)o+=(ITF[+t[i]][k]==='1'?'111':'1')+(ITF[+t[i+1]][k]==='1'?'000':'0');
+ return o+'11101';
+}
+/* ---------- QR-Code (Byte-Modus, Fehlerkorrektur M) ---------- */
+const QE=[10,16,26,18,24,16,18,22,22,26,30,22,22,24,24,28,28,26,26,26,26,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28,28];
+const QB=[1,1,1,2,2,4,4,4,5,5,5,8,9,9,10,10,11,13,14,16,17,17,18,20,21,23,25,26,28,29,31,33,35,37,38,40,43,45,47,49];
+function gmul(x,y){let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x;}return z;}
+function rsDiv(n){const r=Array(n).fill(0);r[n-1]=1;let root=1;for(let i=0;i<n;i++){for(let j=0;j<n;j++){r[j]=gmul(r[j],root);if(j+1<n)r[j]^=r[j+1];}root=gmul(root,2);}return r;}
+function rsRem(d,div){const r=div.map(()=>0);for(const b of d){const f=b^r.shift();r.push(0);div.forEach((c,i)=>r[i]^=gmul(c,f));}return r;}
+function qrCapacity(v){let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36;}return Math.floor(r/8);}
+function qrMatrix(text){
+ const data=new TextEncoder().encode(text);
+ let v=1,cw,dc;
+ for(;;v++){
+  if(v>40)throw 'Inhalt ist zu lang für einen QR-Code.';
+  cw=qrCapacity(v);dc=cw-QE[v-1]*QB[v-1];
+  if(4+(v<10?8:16)+data.length*8<=dc*8)break;
+ }
+ const bb=[],put=(val,len)=>{for(let i=len-1;i>=0;i--)bb.push((val>>>i)&1);};
+ put(4,4);put(data.length,v<10?8:16);data.forEach(b=>put(b,8));
+ put(0,Math.min(4,dc*8-bb.length));put(0,(8-bb.length%8)%8);
+ for(let pad=0xEC;bb.length<dc*8;pad^=0xEC^0x11)put(pad,8);
+ const bytes=[];for(let i=0;i<bb.length;i+=8)bytes.push(parseInt(bb.slice(i,i+8).join(''),2));
+ const nb=QB[v-1],ec=QE[v-1],short=nb-cw%nb,len=Math.floor(cw/nb),div=rsDiv(ec),blocks=[];
+ for(let i=0,k=0;i<nb;i++){const d=bytes.slice(k,k+=len-ec+(i<short?0:1));blocks.push({d,e:rsRem(d,div)});}
+ const all=[];
+ for(let i=0;i<=len-ec;i++)blocks.forEach(b=>{if(i<b.d.length)all.push(b.d[i]);});
+ for(let i=0;i<ec;i++)blocks.forEach(b=>all.push(b.e[i]));
+ const n=v*4+17,m=Array.from({length:n},()=>Array(n).fill(false)),fn=Array.from({length:n},()=>Array(n).fill(false));
+ const set=(x,y,d)=>{m[y][x]=!!d;fn[y][x]=true;};
+ for(let i=0;i<n;i++){set(6,i,i%2===0);set(i,6,i%2===0);}
+ for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy)),x=cx+dx,y=cy+dy;if(x>=0&&x<n&&y>=0&&y<n)set(x,y,d!==2&&d!==4);}
+ if(v>1){
+  const c=Math.floor(v/7)+2,step=v===32?26:Math.ceil((v*4+4)/(c*2-2))*2,pos=[6];
+  for(let q=n-7;pos.length<c;q-=step)pos.splice(1,0,q);
+  pos.forEach((x,i)=>pos.forEach((y,j)=>{if((i===0&&j===0)||(i===0&&j===c-1)||(i===c-1&&j===0))return;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(x+dx,y+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);}));
+ }
+ const format=mask=>{let r=mask;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((mask<<10)|r)^0x5412,g=i=>(b>>>i)&1;
+  for(let i=0;i<=5;i++)set(8,i,g(i));set(8,7,g(6));set(8,8,g(7));set(7,8,g(8));for(let i=9;i<15;i++)set(14-i,8,g(i));
+  for(let i=0;i<8;i++)set(n-1-i,8,g(i));for(let i=8;i<15;i++)set(8,n-15+i,g(i));set(8,n-8,1);};
+ format(0);
+ if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=(v<<12)|r;for(let i=0;i<18;i++){const a=n-11+i%3,c=Math.floor(i/3);set(a,c,(b>>>i)&1);set(c,a,(b>>>i)&1);}}
+ let i=0;
+ for(let right=n-1;right>=1;right-=2){
+  if(right===6)right=5;
+  for(let k=0;k<n;k++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?n-1-k:k;if(!fn[y][x]&&i<all.length*8){m[y][x]=!!((all[i>>>3]>>>(7-(i&7)))&1);i++;}}
+ }
+ const MASK=[(x,y)=>(x+y)%2,(x,y)=>y%2,x=>x%3,(x,y)=>(x+y)%3,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2,(x,y)=>x*y%2+x*y%3,(x,y)=>(x*y%2+x*y%3)%2,(x,y)=>((x+y)%2+x*y%3)%2];
+ const flip=k=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!fn[y][x]&&MASK[k](x,y)===0)m[y][x]=!m[y][x];};
+ const penalty=()=>{let p=0,dark=0;
+  const lines=[];for(let a=0;a<n;a++){lines.push(m[a].map(Number).join(''),m.map(r=>+r[a]).join(''));}
+  for(const l of lines){for(const r of l.match(/0{5,}|1{5,}/g)||[])p+=r.length-2;p+=40*(l.match(/(?=10111010000|00001011101)/g)||[]).length;}
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){if(m[y][x])dark++;if(x<n-1&&y<n-1&&m[y][x]===m[y][x+1]&&m[y][x]===m[y+1][x]&&m[y][x]===m[y+1][x+1])p+=3;}
+  return p+10*Math.floor(Math.abs(dark*20-n*n*10)/(n*n));};
+ let best=0,low=Infinity;
+ for(let k=0;k<8;k++){flip(k);format(k);const p=penalty();if(p<low){low=p;best=k;}flip(k);}
+ flip(best);format(best);
+ return m;
+}
+const is2D=t=>t==='QR'||t==='GIRO';
+
+/* ---------- IBAN / GiroCode ---------- */
+const clean=s=>String(s).replace(/\s/g,'').toUpperCase();
+function ibanOk(i){
+ if(!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(i)||(i.startsWith('DE')&&!/^DE\d{20}$/.test(i)))return false;
+ let r=0;for(const c of i.slice(4)+i.slice(0,4))for(const d of String(parseInt(c,36)))r=(r*10+ +d)%97;
+ return r===1;
+}
+const groupIban=i=>clean(i).replace(/(.{4})/g,'$1 ').trim();
+function parseAmount(s){
+ s=s.trim().replace(/\s|€/g,'');if(!s)return null;
+ if(!/^(\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?$/.test(s)&&!/^\d+\.\d{1,2}$/.test(s))throw 'Betrag bitte so eingeben: 1234,50 oder 1.234,50';
+ const n=Number(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,'').replace(',','.'):s);
+ if(!(n>=0.01&&n<=999999999.99))throw 'Betrag muss zwischen 0,01 und 999.999.999,99 € liegen.';
+ return n;
+}
+function giroCheck(v){
+ const l=v.split('\n');
+ if(l[0]!=='BCD'||l[3]!=='SCT'||!l[5]||!ibanOk(l[6]||''))throw 'GiroCode-Inhalt ungültig. Bitte im Tab „SEPA / GiroCode“ erzeugen.';
+ if(new TextEncoder().encode(v).length>331)throw 'GiroCode zu lang (max. 331 Byte). Text kürzen.';
+}
+
+function normalize(type,v){
+ if(type==='QR')return v;
+ if(type==='GIRO'){v=v.replace(/\r/g,'');giroCheck(v);return v;}
+ v=v.trim();
+ if(type==='ITF14'){
+  if(!/^\d{13,14}$/.test(v))throw 'ITF-14: 13 oder 14 Ziffern eingeben.';
+  const full=v.slice(0,13)+checkDigit(v.slice(0,13));
+  if(v.length===14&&v!==full)throw `Falsche Prüfziffer. Richtig wäre ${full}.`;
+  return full;
+ }
+ if(type==='C39')return v.toUpperCase();
+ if(type==='EAN13'||type==='EAN8'){
+  const n=type==='EAN13'?13:8;
+  if(!/^\d+$/.test(v)||(v.length!==n&&v.length!==n-1))throw `${type}: ${n-1} oder ${n} Ziffern eingeben.`;
+  const body=v.slice(0,n-1),full=body+checkDigit(body);
+  if(v.length===n&&v!==full)throw `Falsche Prüfziffer. Richtig wäre ${full}.`;
+  return full;
+ }
+ return v;
+}
+function bits(type,v){
+ if(type==='ITF14')return itf(v);
+ if(type==='C128')return code128(v);
+ if(type==='C39')return code39(v);
+ if(type==='EAN13'){
+  const p=PAR[+v[0]];
+  return '101'+[...v.slice(1,7)].map((d,i)=>(p[i]==='L'?EL:EG)[+d]).join('')+'01010'+[...v.slice(7)].map(d=>ER[+d]).join('')+'101';
+ }
+ return '101'+[...v.slice(0,4)].map(d=>EL[+d]).join('')+'01010'+[...v.slice(4)].map(d=>ER[+d]).join('')+'101';
+}
+const modules=(type,v)=>is2D(type)?qrMatrix(v).length+8:bits(type,v).length+(type==='EAN13'||type==='EAN8'?22:20);
+function svg(type,v,style=''){
+ if(is2D(type)){
+  const m=qrMatrix(v),n=m.length+8;let d='';
+  m.forEach((row,y)=>row.forEach((on,x)=>{if(on)d+=`M${x+4} ${y+4}h1v1h-1z`;}));
+  return `<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges" style="${style}"><path fill="#000" d="${d}"/></svg>`;
+ }
+ const b=bits(type,v),q=(modules(type,v)-b.length)/2;let r='';
+ for(const m of b.matchAll(/1+/g))r+=`<rect x="${m.index+q}" y="0" width="${m[0].length}" height="50"/>`;
+ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${b.length+2*q} 50" preserveAspectRatio="none" shape-rendering="crispEdges" fill="#000" style="${style}">${r}</svg>`;
+}
+
+/* ---------- Speicher ---------- */
+const KEY='barcodeManager.v1';
+let db={items:[],settings:{}},editId=null,qty={},storageOk=true;
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))db={items:s.items,settings:s.settings||{}};}catch(e){storageOk=false;}
+function persist(){
+ try{localStorage.setItem(KEY,JSON.stringify(db));return true;}
+ catch(e){alert('Speichern fehlgeschlagen (Speicher voll oder blockiert). Bitte Sicherung herunterladen.');return false;}
+}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const today=d=>new Date(d||Date.now()).toLocaleDateString('de-DE');
+
+/* ---------- Erstellen ---------- */
+function preview(){
+ $('msg').textContent='';
+ const t=$('type').value,raw=$('value').value;
+ $('qrHelp').style.display=t==='QR'?'block':'none';
+ if(!raw.trim()){$('pv').innerHTML='';$('pvText').textContent='';return;}
+ try{const v=normalize(t,raw);$('pv').innerHTML=svg(t,v);$('pvText').textContent=is2D(t)?'':v;}
+ catch(e){$('pv').innerHTML='';$('pvText').textContent='';$('msg').textContent=e;}
+}
+$('type').onchange=$('value').oninput=preview;
+$('gen').onclick=()=>{
+ const t=$('type').value;let v,i=0;
+ if(t==='GIRO'){tab('sepa');return;}
+ do{
+  i++;
+  if(t==='EAN13'||t==='EAN8'||t==='ITF14'){
+   const len={EAN13:12,EAN8:7,ITF14:13}[t];let b='2';   // Zufallsnummer, nur intern verwenden
+   while(b.length<len)b+=Math.floor(Math.random()*10);
+   v=b+checkDigit(b);
+  }else v=`BC-${new Date().getFullYear()}-${String(db.items.length+i).padStart(5,'0')}`;
+ }while(db.items.some(x=>x.value===v));
+ $('value').value=v;preview();
+};
+function clearForm(){editId=null;['value','name','cat','loc','purpose'].forEach(i=>$(i).value='');$('save').textContent='Speichern';preview();}
+$('reset').onclick=clearForm;
+$('save').onclick=()=>{
+ try{
+  const type=$('type').value,value=normalize(type,$('value').value);
+  const name=$('name').value.trim(),purpose=$('purpose').value.trim();
+  if(!value.trim()||!name||!purpose)throw 'Inhalt, Bezeichnung und Verwendungszweck ausfüllen.';
+  svg(type,value);
+  if(db.items.some(x=>x.value===value&&x.id!==editId))throw 'Dieser Barcode-Inhalt ist bereits vergeben.';
+  const old=db.items.find(x=>x.id===editId);
+  const item={id:editId||uid(),type,value,name,purpose,cat:$('cat').value.trim(),loc:$('loc').value.trim(),created:old?old.created:new Date().toISOString(),updated:new Date().toISOString()};
+  if(old)db.items[db.items.indexOf(old)]=item;else db.items.unshift(item);
+  if(!persist())return;
+  clearForm();refresh();$('msg').textContent='✔ Gespeichert: '+item.name;
+ }catch(e){$('msg').textContent=e.message||e;}
+};
+
+/* ---------- Archiv ---------- */
+const typeName={C128:'Code 128',C39:'Code 39',EAN13:'EAN-13',EAN8:'EAN-8',ITF14:'ITF-14',QR:'QR-Code',GIRO:'GiroCode'};
+const short=x=>is2D(x.type)?(x.value.length>40?x.value.slice(0,40)+'…':x.value):x.value;
+function renderList(){
+ const q=$('search').value.toLowerCase();
+ const hits=db.items.filter(x=>[x.name,x.value,x.purpose,x.cat,x.loc].join(' ').toLowerCase().includes(q));
+ $('list').innerHTML=hits.map(x=>`<tr><td>${svg(x.type,x.value)}<span class="mono">${esc(short(x))}</span></td>
+ <td><b>${esc(x.name)}</b><br>${esc(x.purpose)}<br><small>${typeName[x.type]} · ${esc(x.cat)} ${esc(x.loc)} · ${today(x.created)}</small></td>
+ <td><div class="row"><button data-a="edit" data-id="${esc(x.id)}">Bearbeiten</button><button data-a="cert" data-id="${esc(x.id)}" class="sec">Zertifikat</button><button data-a="del" data-id="${esc(x.id)}" class="del">Löschen</button></div></td></tr>`).join('')||'<tr><td colspan="3">Keine Einträge.</td></tr>';
+}
+$('search').oninput=renderList;
+$('list').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const x=db.items.find(i=>i.id===b.dataset.id);
+ if(b.dataset.a==='del'){if(confirm(`„${x.name}“ wirklich löschen?`)){db.items=db.items.filter(i=>i!==x);delete qty[x.id];if(editId===x.id)clearForm();persist();refresh();}}
+ if(b.dataset.a==='edit'){editId=x.id;['type','value','name','cat','loc','purpose'].forEach(k=>$(k).value=x[k]||'');preview();$('save').textContent='Änderung speichern';tab('create');}
+ if(b.dataset.a==='cert'){$('certSel').value=x.id;renderCert();tab('certs');}
+};
+
+/* ---------- Etiketten ---------- */
+const PRESETS=[
+ ['63,5 × 38,1 mm · 21 Stück (wie Avery L7160)',3,7,63.5,38.1,15.15,7.2,2.5,0],
+ ['70 × 37 mm · 24 Stück',3,8,70,37,0.5,0,0,0],
+ ['70 × 36 mm · 24 Stück',3,8,70,36,4.5,0,0,0],
+ ['99,1 × 38,1 mm · 14 Stück (wie Avery L7163)',2,7,99.1,38.1,15.15,4.65,2.5,0],
+ ['105 × 48 mm · 12 Stück',2,6,105,48,4.5,0,0,0],
+ ['52,5 × 29,7 mm · 40 Stück',4,10,52.5,29.7,0,0,0,0],
+ ['38,1 × 21,2 mm · 65 Stück (wie Avery L7651)',5,13,38.1,21.2,10.7,4.75,2.5,0],
+ ['Eigene Maße']];
+const DIMS=['cols','rows','w','h','top','left','gx','gy'];
+$('preset').innerHTML=PRESETS.map((p,i)=>`<option value="${i}">${p[0]}</option>`).join('');
+function applyPreset(){const p=PRESETS[$('preset').value];if(p.length>1)DIMS.forEach((d,i)=>$(d).value=p[i+1]);}
+function renderQty(){
+ $('qtyList').innerHTML=db.items.map(x=>`<tr><td><input type="number" min="0" max="500" value="${qty[x.id]||0}" data-id="${esc(x.id)}"></td><td><b>${esc(x.name)}</b><br><span class="mono">${esc(short(x))}</span></td></tr>`).join('')||'<tr><td>Erst Barcodes speichern.</td></tr>';
+}
+function buildSheets(){
+ const d={};DIMS.forEach(k=>d[k]=parseFloat($(k).value)||0);
+ d.cols=Math.floor(d.cols);d.rows=Math.floor(d.rows);
+ const per=d.cols*d.rows;
+ if(per<1||per>300||d.w<15||d.h<10)return{error:'Bogenmaße ungültig.'};
+ if(d.left+d.cols*d.w+(d.cols-1)*d.gx>210.2||d.top+d.rows*d.h+(d.rows-1)*d.gy>297.2)return{error:'Die Etiketten passen mit diesen Maßen nicht auf A4.'};
+ const all=db.items.flatMap(x=>Array(Math.min(500,Math.max(0,qty[x.id]|0))).fill(x));
+ const start=Math.min(per,Math.max(1,parseInt($('start').value)||1))-1;
+ const ox=parseFloat($('offX').value)||0,oy=parseFloat($('offY').value)||0;
+ const pages=[];let narrow=new Set();
+ all.forEach((x,n)=>{
+  const pos=n+start,pg=Math.floor(pos/per),i=pos%per;
+  const l=d.left+(i%d.cols)*(d.w+d.gx)+ox,t=d.top+Math.floor(i/d.cols)*(d.h+d.gy)+oy;
+  const small=d.h<28,fs=small?6:8;
+  const sn=$('showName').checked,sp=$('showPurpose').checked&&!small;
+  const text=(sn?`<div><b>${esc(x.name)}</b></div>`:''),why=sp?`<div>${esc(x.purpose)}</div>`:'';
+  let inner,row='';
+  if(is2D(x.type)){
+   const wide=d.w>d.h*1.5;
+   const q=Math.max(8,wide?Math.min(d.h-2,d.w*0.55):Math.min(d.w-3,d.h-3-(sn+sp)*(fs*0.42)));
+   if(q/modules(x.type,x.value)<0.33)narrow.add(x.name);
+   inner=svg(x.type,x.value,`width:${q}mm;height:${q}mm`);
+   if(wide){row='flex-direction:row;gap:1.5mm;';inner+=`<div style="min-width:0;flex:1">${text}${why}</div>`;}
+   else inner=text+inner+why;
+  }else{
+   const avail=d.w-4,mod=Math.min(0.5,avail/modules(x.type,x.value)),bw=mod*modules(x.type,x.value);
+   if(mod<0.19)narrow.add(x.name);
+   const bh=Math.max(6,Math.min(22,d.h-3-(1+sn+sp)*(fs*0.42)-1));
+   inner=text+svg(x.type,x.value,`width:${bw}mm;height:${bh}mm`)+`<div class="mono">${esc(x.value)}</div>`+why;
+  }
+  (pages[pg]=pages[pg]||[]).push(`<div class="lbl ${$('frame').checked?'frame':''}" style="${row}left:${l}mm;top:${t}mm;width:${d.w}mm;height:${d.h}mm;font-size:${fs}pt">${inner}</div>`);
+ });
+ return{html:pages.map(p=>`<div class="page">${(p||[]).join('')}</div>`).join(''),count:all.length,pages:pages.length,narrow:[...narrow]};
+}
+function renderSheets(){
+ const r=buildSheets();
+ $('sheetPreview').innerHTML=r.html||'';
+ $('labelMsg').textContent=r.error||(r.narrow.length?`Warnung: Zu klein zum sicheren Scannen: ${r.narrow.join(', ')}. Größeres Etikett oder kürzeren Inhalt wählen.`:r.count?`${r.count} Etiketten auf ${r.pages} Blatt`:'');
+}
+$('preset').onchange=()=>{applyPreset();renderSheets();};
+DIMS.forEach(k=>$(k).oninput=()=>{$('preset').value=PRESETS.length-1;renderSheets();});
+['start','offX','offY','showName','showPurpose','frame'].forEach(k=>$(k).oninput=renderSheets);
+$('qtyList').oninput=e=>{qty[e.target.dataset.id]=parseInt(e.target.value)||0;renderSheets();};
+$('clearQty').onclick=()=>{qty={};renderQty();renderSheets();};
+function doPrint(html){$('print').innerHTML=html;setTimeout(()=>window.print(),100);}
+$('printLabels').onclick=()=>{const r=buildSheets();if(r.error||!r.count){$('labelMsg').textContent=r.error||'Bitte zuerst eine Anzahl größer 0 eintragen.';return;}doPrint(r.html);};
+
+/* ---------- Zertifikat ---------- */
+function certHtml(){
+ const x=db.items.find(i=>i.id===$('certSel').value);if(!x)return'';
+ const s=db.settings,n=modules(x.type,x.value),q=is2D(x.type),bw=q?40:Math.min(130,n*0.5);
+ const rows=[['Zertifikatsnummer','Z-'+x.id.toUpperCase()],['Bezeichnung',x.name],['Code-Inhalt',(v=>v.length>300?v.slice(0,300)+' …':v)(x.value.replace(/\n+/g,' · '))],['Code-Typ',typeName[x.type]],['Verwendungszweck',x.purpose],['Kategorie',x.cat],['Standort / Zuordnung',x.loc],['Erfasst am',today(x.created)],['Zuletzt geändert',today(x.updated)]].filter(r=>r[1]);
+ return `<div class="page cert">${marks()}<div class="inner">${logoImg()}<h2>CODE-ZERTIFIKAT</h2><div class="sub">Nachweis über Vergabe und Verwendung eines ${typeName[x.type]}</div>
+ <div class="code">${svg(x.type,x.value,`width:${bw}mm;height:${q?40:26}mm`)}${q?'':`<div class="mono">${esc(x.value)}</div>`}</div>
+ <table>${rows.map(r=>`<tr><td>${r[0]}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>
+ <div class="sign"><div>${esc(s.place||'Ort')}, ${today()}</div><div>Unterschrift ${esc(s.issuer||'Aussteller')}</div></div>
+ <div class="foot">Interner Nachweis, ausgestellt von ${esc(s.issuer||'________')}. Keine amtliche oder GS1-Registrierung.</div></div></div>`;
+}
+function renderCert(){$('certPreview').innerHTML=certHtml();}
+$('certSel').onchange=renderCert;
+['issuer','place'].forEach(k=>{$(k).value=db.settings[k]||'';$(k).oninput=()=>{db.settings[k]=$(k).value;persist();renderCert();};});
+$('printCert').onclick=()=>{const h=certHtml();if(!h){$('certMsg').textContent='Erst einen Barcode speichern.';return;}doPrint(h);};
+
+/* ---------- Faltmarken und Logo ---------- */
+function marks(){
+ const f=db.settings.fold==='A'?[87,192]:[105,210];
+ return `<i class="mark" style="top:${f[0]}mm"></i><i class="mark hole" style="top:148.5mm"></i><i class="mark" style="top:${f[1]}mm"></i>`;
+}
+function logoImg(){const l=db.settings.logo||'';return /^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(l)?`<img src="${l}" alt="Logo">`:'';}
+document.querySelectorAll('.fold').forEach(el=>{el.value=db.settings.fold||'B';el.onchange=()=>{db.settings.fold=el.value;document.querySelectorAll('.fold').forEach(o=>o.value=el.value);persist();renderCert();renderSepa();};});
+document.querySelectorAll('.logoInput').forEach(el=>el.onchange=()=>{
+ const f=el.files[0];if(!f)return;
+ if(f.size>512000){alert('Logo ist größer als 500 KB.');el.value='';return;}
+ const r=new FileReader();r.onload=()=>{db.settings.logo=r.result;persist();if(el.closest('#sepa'))$('sLogo').checked=true;renderCert();renderSepa();};r.readAsDataURL(f);
+});
+$('noLogo').onclick=()=>{delete db.settings.logo;document.querySelectorAll('.logoInput').forEach(e=>e.value='');persist();renderCert();renderSepa();};
+
+/* ---------- SEPA ---------- */
+const SF=['sName','sIban','sBic','sAmount','sPayer','sPayerIban','sDate','sRef'];
+function sepaData(){
+ const d={};SF.forEach(k=>d[k]=$(k).value.trim().replace(/\s+/g,' '));
+ d.sIban=clean(d.sIban);d.sBic=clean(d.sBic);d.sPayerIban=clean(d.sPayerIban);
+ if(!d.sName||!d.sIban)throw 'Empfänger und IBAN ausfüllen.';
+ if(!ibanOk(d.sIban))throw 'IBAN des Empfängers ist falsch (Länge oder Prüfziffer).';
+ if(d.sPayerIban&&!ibanOk(d.sPayerIban))throw 'IBAN des Auftraggebers ist falsch.';
+ if(d.sBic&&!/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(d.sBic))throw 'BIC hat ein ungültiges Format.';
+ if(!d.sBic&&!/^(AT|BE|BG|CY|CZ|DE|DK|EE|ES|FI|FR|GR|HR|HU|IE|IS|IT|LI|LT|LU|LV|MT|NL|NO|PL|PT|RO|SE|SI|SK)/.test(d.sIban))throw 'Für Länder außerhalb des EWR ist die BIC nötig.';
+ d.amount=parseAmount(d.sAmount);
+ d.payload=['BCD',d.sBic?'001':'002','1','SCT',d.sBic,d.sName,d.sIban,d.amount===null?'':'EUR'+d.amount.toFixed(2),'','',d.sRef].join('\n').replace(/\n+$/,'');
+ giroCheck(d.payload);
+ return d;
+}
+function sepaHtml(d){
+ const f=(label,val)=>`<div class="f"><small>${label}</small><div>${esc(val)}</div></div>`;
+ const amount=d.amount===null?'':d.amount.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+ const date=d.sDate?d.sDate.split('-').reverse().join('.'):'';
+ const code=`<div class="giro">${svg('GIRO',d.payload)}GiroCode – mit Banking-App scannen</div>`;
+ const inBeleg=$('sPos').value==='beleg';
+ const logo=$('sLogo').checked?logoImg():'';
+ return `<div class="page">${marks()}<div class="slip">
+ <div class="beleg"><h3>Beleg / Quittung</h3>${f('Empfänger',d.sName)}${f('IBAN',groupIban(d.sIban))}${f('Verwendungszweck',d.sRef)}<div class="cols"><div>${f('Betrag',amount)}${f('Auftraggeber',d.sPayer)}</div>${inBeleg?code:''}</div>${inBeleg?'':'<div class="note">Datum / Stempel</div>'}</div>
+ <div class="order"><h3><span>SEPA-Zahlungsanweisung</span>${logo}</h3>
+ ${f('Zahlungsempfänger',d.sName)}${f('IBAN des Zahlungsempfängers',groupIban(d.sIban))}
+ <div class="cols">${f('BIC',d.sBic)}${f('Betrag (EUR)',amount)}</div>
+ <div class="cols"><div>${f('Verwendungszweck',d.sRef)}${f('Auftraggeber (Name)',d.sPayer)}${f('IBAN des Auftraggebers',groupIban(d.sPayerIban))}</div>${inBeleg?'':`<div style="flex:none;width:34mm">${code}</div>`}</div>
+ <div class="cols" style="margin-top:auto">${f('Datum',date)}${f('Unterschrift','')}</div></div></div></div>`;
+}
+function renderSepa(){
+ $('sepaMsg').textContent='';
+ try{$('sepaPreview').innerHTML=sepaHtml(sepaData());}
+ catch(e){$('sepaPreview').innerHTML='';if($('sName').value&&$('sIban').value)$('sepaMsg').textContent=e.message||e;}
+}
+[...SF,'sPos','sLogo'].forEach(k=>$(k).oninput=renderSepa);
+$('printSepa').onclick=()=>{try{
+ if($('sLogo').checked&&!logoImg())throw 'Logo ist angehakt, aber noch keins ausgewählt.';
+ doPrint(sepaHtml(sepaData()));}catch(e){$('sepaMsg').textContent=e.message||e;}};
+$('saveGiro').onclick=()=>{try{
+ const d=sepaData();
+ clearForm();$('type').value='GIRO';$('value').value=d.payload;
+ $('name').value=('Zahlung an '+d.sName).slice(0,60);$('purpose').value=d.sRef;$('cat').value='SEPA';
+ preview();tab('create');$('msg').textContent='Prüfen, Verwendungszweck ergänzen und „Speichern“ klicken.';
+}catch(e){$('sepaMsg').textContent=e.message||e;}};
+$('clearSepa').onclick=()=>{SF.forEach(k=>$(k).value='');$('sLogo').checked=false;renderSepa();};
+
+/* ---------- QR-Vorlagen und PNG ---------- */
+const TPL={wifi:[['ssid','Netzwerkname'],['pw','Passwort']],vcard:[['fn','Name'],['org','Firma'],['tel','Telefon'],['mail','E-Mail'],['url','Webseite']],mail:[['to','Adresse'],['sub','Betreff']],tel:[['nr','Telefonnummer']]};
+$('qrTpl').onchange=()=>{$('qrFields').innerHTML=(TPL[$('qrTpl').value]||[]).map(([k,l])=>`<label>${l}<input data-q="${k}"></label>`).join('');};
+$('qrFields').oninput=()=>{
+ const v={};$('qrFields').querySelectorAll('input').forEach(i=>v[i.dataset.q]=i.value);
+ const w=s=>s.replace(/([\\;,:"])/g,'\\$1'),c=s=>s.replace(/([\\;,])/g,'\\$1');
+ const t=$('qrTpl').value;
+ $('value').value=
+  t==='wifi'?`WIFI:T:${v.pw?'WPA':'nopass'};S:${w(v.ssid)};P:${w(v.pw)};;`:
+  t==='vcard'?['BEGIN:VCARD','VERSION:3.0',`N:${c(v.fn)};;;;`,`FN:${c(v.fn)}`,v.org&&`ORG:${c(v.org)}`,v.tel&&`TEL:${v.tel}`,v.mail&&`EMAIL:${v.mail}`,v.url&&`URL:${v.url}`,'END:VCARD'].filter(Boolean).join('\n'):
+  t==='mail'?`mailto:${v.to}${v.sub?'?subject='+encodeURIComponent(v.sub):''}`:`tel:${v.nr.replace(/[^\d+]/g,'')}`;
+ preview();
+};
+$('png').onclick=()=>{
+ const el=$('pv').querySelector('svg');if(!el){$('msg').textContent='Erst einen gültigen Inhalt eingeben.';return;}
+ const c=el.cloneNode(true),vb=el.viewBox.baseVal,q=is2D($('type').value);
+ const k=q?Math.ceil(1000/vb.width):4,W=vb.width*k,H=q?W:300;
+ c.setAttribute('width',W);c.setAttribute('height',H);c.removeAttribute('style');
+ const img=new Image();
+ img.onload=()=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);g.drawImage(img,0,0,W,H);
+  cv.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=($('name').value.trim().replace(/[^\wäöüÄÖÜß-]+/g,'_')||'code')+'.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});};
+ img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(c));
+};
+
+/* ---------- Sicherung ---------- */
+function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+$('export').onclick=()=>download(`barcodes-${new Date().toISOString().slice(0,10)}.json`,JSON.stringify(db,null,1),'application/json');
+$('csv').onclick=()=>{
+ const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+ const rows=[['Inhalt','Typ','Bezeichnung','Verwendungszweck','Kategorie','Standort','Erfasst'],...db.items.map(x=>[x.value,typeName[x.type],x.name,x.purpose,x.cat,x.loc,today(x.created)])];
+ download('barcodes.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv');
+};
+$('import').onchange=async()=>{
+ const f=$('import').files[0];if(!f)return;
+ try{
+  const data=JSON.parse(await f.text());if(!Array.isArray(data.items))throw 0;
+  let add=0,skip=0;
+  for(const x of data.items){
+   try{
+    if(!typeName[x.type]||!x.value||!x.name||normalize(x.type,String(x.value))!==x.value)throw 0;
+    svg(x.type,x.value);
+    if(db.items.some(i=>i.value===x.value))throw 0;
+    const o={type:x.type,id:/^[a-z0-9]+$/i.test(x.id)&&!db.items.some(i=>i.id===x.id)?x.id:uid()};
+    ['value','name','purpose','cat','loc','created','updated'].forEach(k=>o[k]=String(x[k]??''));
+    db.items.push(o);add++;
+   }catch(e){skip++;}
+  }
+  db.settings={...(data.settings||{}),...db.settings};
+  persist();document.querySelectorAll('.fold').forEach(o=>o.value=db.settings.fold||'B');refresh();renderSepa();['issuer','place'].forEach(k=>$(k).value=db.settings[k]||'');
+  $('backupMsg').textContent=`${add} importiert, ${skip} übersprungen (doppelt oder ungültig).`;
+ }catch(e){$('backupMsg').textContent='Datei ist keine gültige Sicherung.';}
+ $('import').value='';
+};
+
+/* ---------- Navigation ---------- */
+function tab(id){
+ document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
+ scrollTo(0,0);
+}
+document.querySelector('nav').onclick=e=>{if(e.target.dataset.tab)tab(e.target.dataset.tab);};
+function refresh(){
+ renderList();renderQty();renderSheets();
+ const cur=$('certSel').value;
+ $('certSel').innerHTML=db.items.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} – ${esc(short(x))}</option>`).join('');
+ if(db.items.some(x=>x.id===cur))$('certSel').value=cur;
+ renderCert();
+}
+applyPreset();refresh();renderSepa();preview();
+if(!storageOk)$('msg').textContent='Achtung: Browserspeicher nicht verfügbar – Daten werden nicht dauerhaft gespeichert.';
+</script>
+</body>
+</html>
